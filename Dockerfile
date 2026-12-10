@@ -10,6 +10,8 @@ ENV CI=true NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.14.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# El postinstall del proyecto ejecuta scripts/copy-maplibre-worker.mjs.
+COPY scripts ./scripts
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 
