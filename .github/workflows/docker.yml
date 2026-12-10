@@ -4,7 +4,7 @@ name: Docker
 # COOLIFY_TOKEN, avisa a Coolify para que la despliegue (Coolify ya no compila nada).
 on:
   push:
-    branches: [main, ci/docker-image] # ci/docker-image: solo para probar el build; quitar al fusionar
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
