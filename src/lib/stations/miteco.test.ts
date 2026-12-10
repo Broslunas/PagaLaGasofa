@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { brandKey, parseMiteco, parsePrice, titleCaseEs, toStationRecord } from "./miteco"
+import { brandKey, fetchMiteco, parseMiteco, parsePrice, titleCaseEs, toStationRecord } from "./miteco"
 
 const raw = (over: Record<string, string> = {}) => ({
   IDEESS: "4375",
@@ -74,5 +74,35 @@ describe("miteco", () => {
   it("parseMiteco quita duplicados y valida el resultado", () => {
     expect(parseMiteco({ ResultadoConsulta: "OK", ListaEESSPrecio: [raw(), raw(), raw({ IDEESS: "2" })] })).toHaveLength(2)
     expect(() => parseMiteco({ ResultadoConsulta: "ERROR" })).toThrow()
+  })
+})
+
+describe("fetchMiteco (reintentos)", () => {
+  const feed = { ResultadoConsulta: "OK", ListaEESSPrecio: [raw()] }
+  const ok = () => new Response(JSON.stringify(feed), { status: 200 })
+  const wait = () => Promise.resolve()
+
+  it("reintenta tras un 503 y acaba devolviendo datos", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 })).mockResolvedValueOnce(new Response("", { status: 503 })).mockResolvedValueOnce(ok())
+    const records = await fetchMiteco({ fetchImpl, wait })
+    expect(records).toHaveLength(1)
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+  })
+
+  it("reintenta tras un error de red", async () => {
+    const fetchImpl = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(ok())
+    expect(await fetchMiteco({ fetchImpl, wait })).toHaveLength(1)
+  })
+
+  it("se rinde tras 4 intentos con 503 persistente", async () => {
+    const fetchImpl = vi.fn().mockImplementation(async () => new Response("", { status: 503 }))
+    await expect(fetchMiteco({ fetchImpl, wait })).rejects.toThrow(/503.*4 intentos/)
+    expect(fetchImpl).toHaveBeenCalledTimes(4)
+  })
+
+  it("no reintenta un error no recuperable (404)", async () => {
+    const fetchImpl = vi.fn().mockImplementation(async () => new Response("", { status: 404 }))
+    await expect(fetchMiteco({ fetchImpl, wait })).rejects.toThrow("MITECO respondió 404")
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 })

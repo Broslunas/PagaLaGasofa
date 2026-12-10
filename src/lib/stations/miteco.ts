@@ -126,10 +126,39 @@ export function parseMiteco(feed: { ListaEESSPrecio?: RawStation[]; ResultadoCon
   return out
 }
 
-export async function fetchMiteco(): Promise<StationRecord[]> {
-  const res = await fetch(MITECO_URL, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45_000) })
-  if (!res.ok) throw new Error(`MITECO respondió ${res.status}`)
-  // El feed lleva BOM UTF-8.
-  const text = (await res.text()).replace(/^﻿/, "")
-  return parseMiteco(JSON.parse(text))
+/** Reintentos ante fallos transitorios del Ministerio (503/502/504/429/408 y errores de red o timeout). */
+const MAX_ATTEMPTS = 4
+const RETRY_DELAYS_MS = [2_000, 5_000, 10_000]
+const ATTEMPT_TIMEOUT_MS = 25_000
+const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504])
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+export interface FetchMitecoOptions {
+  fetchImpl?: typeof fetch
+  /** Espera entre reintentos; inyectable para los tests. */
+  wait?: (ms: number) => Promise<void>
+}
+
+export async function fetchMiteco({ fetchImpl = fetch, wait = sleep }: FetchMitecoOptions = {}): Promise<StationRecord[]> {
+  let lastError: Error = new Error("MITECO: sin respuesta")
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    if (attempt > 0) await wait(RETRY_DELAYS_MS[attempt - 1] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1])
+    try {
+      const res = await fetchImpl(MITECO_URL, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS) })
+      if (!res.ok) {
+        lastError = new Error(`MITECO respondió ${res.status}`)
+        if (RETRYABLE_STATUS.has(res.status)) continue
+        throw lastError
+      }
+      // El feed lleva BOM UTF-8.
+      const text = (await res.text()).replace(/^\uFEFF/, "")
+      return parseMiteco(JSON.parse(text))
+    } catch (error) {
+      if (error === lastError) throw error // fallo no recuperable (p. ej. 404)
+      // Red caída, timeout o cuerpo cortado/no JSON: se reintenta.
+      lastError = error instanceof Error ? error : new Error(String(error))
+    }
+  }
+  throw new Error(`${lastError.message} (tras ${MAX_ATTEMPTS} intentos)`)
 }

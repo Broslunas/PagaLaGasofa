@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
 
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit"
-import { searchStations } from "@/lib/stations/queries"
+import { hasStationData, searchStations } from "@/lib/stations/queries"
 import { STATION_FUELS } from "@/lib/stations/types"
 
 const querySchema = z.object({
@@ -27,5 +27,11 @@ export async function GET(request: NextRequest) {
   const stations = await searchStations({
     lat: q.lat, lng: q.lng, radiusKm: q.radius, fuel: q.fuel, sort: q.sort, openNow: q.open === "1", brand: q.brand, limit: q.limit,
   })
-  return NextResponse.json({ stations }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } })
+  // Lista vacía: distingue «no hay gasolineras con estos filtros» de «el catálogo aún no está cargado».
+  const catalogEmpty = stations.length === 0 ? !(await hasStationData().catch(() => true)) : false
+  return NextResponse.json(
+    { stations, catalogEmpty },
+    // Si el catálogo está vacío no se cachea: debe recuperarse en cuanto termine la sincronización.
+    { headers: { "Cache-Control": catalogEmpty ? "no-store" : "public, s-maxage=60, stale-while-revalidate=300" } },
+  )
 }

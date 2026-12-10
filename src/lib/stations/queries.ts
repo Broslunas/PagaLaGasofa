@@ -100,6 +100,12 @@ export async function searchStations(p: SearchParams): Promise<StationDto[]> {
   return (p.openNow ? dtos.filter((s) => s.open !== false) : dtos).slice(0, p.limit)
 }
 
+/** `false` si no hay ninguna gasolinera vigente: el catálogo no se ha sincronizado (o MITECO lleva días caído). */
+export async function hasStationData(): Promise<boolean> {
+  const rows = await getDb().select({ id: stations.id }).from(stations).where(freshEnough()).limit(1)
+  return rows.length > 0
+}
+
 export async function getStation(id: string): Promise<StationDto | null> {
   const [row] = await getDb().select().from(stations).where(eq(stations.id, id)).limit(1)
   return row ? toDto(row) : null

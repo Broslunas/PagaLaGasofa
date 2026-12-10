@@ -61,6 +61,7 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
 
   const [stations, setStations] = useState<StationDto[]>([])
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
+  const [catalogEmpty, setCatalogEmpty] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [moved, setMoved] = useState<Center | null>(null)
   const [locating, setLocating] = useState(false)
@@ -85,7 +86,9 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
       try {
         const res = await fetch(`/api/stations?${params}`, { signal: controller.signal })
         if (!res.ok) throw new Error()
-        setStations(((await res.json()) as { stations: StationDto[] }).stations)
+        const data = (await res.json()) as { stations: StationDto[]; catalogEmpty?: boolean }
+        setStations(data.stations)
+        setCatalogEmpty(data.catalogEmpty === true)
         setStatus("ready")
       } catch (e) {
         if ((e as Error).name !== "AbortError") setStatus("error")
@@ -172,7 +175,7 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
       ) : status === "error" ? (
         <span className="text-destructive">No se pudieron cargar las gasolineras.</span>
       ) : stations.length === 0 ? (
-        <span className="text-muted-foreground">Sin gasolineras con estos filtros</span>
+        <span className="text-muted-foreground">{catalogEmpty ? "Datos de precios no disponibles" : "Sin gasolineras con estos filtros"}</span>
       ) : (
         <>
           <strong>{stations.length}</strong> gasolineras{best !== null && <> · desde <strong className="text-success">{formatPrice(best)} €/l</strong></>}
@@ -242,8 +245,10 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
         <StationCard key={s.id} station={s} fuel={fuel} best={s.prices[fuel] === best} selected={s.id === selectedId} onSelect={() => select(s.id)} />
       ))}
       {status === "ready" && stations.length === 0 && (
-        <li className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No hay gasolineras en {radius} km con estos filtros. Prueba a ampliar el radio o quitar «Abierto ahora».
+        <li role={catalogEmpty ? "alert" : undefined} className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+          {catalogEmpty
+            ? "Ahora mismo no tenemos los precios del Ministerio (su servicio no responde). Se actualizan solos cada hora; vuelve a intentarlo en un rato."
+            : `No hay gasolineras en ${radius} km con estos filtros. Prueba a ampliar el radio o quitar «Abierto ahora».`}
         </li>
       )}
     </ul>
