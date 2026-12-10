@@ -62,6 +62,7 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
   const [stations, setStations] = useState<StationDto[]>([])
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
   const [catalogEmpty, setCatalogEmpty] = useState(false)
+  const [backup, setBackup] = useState<{ attribution: string; url: string } | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [moved, setMoved] = useState<Center | null>(null)
   const [locating, setLocating] = useState(false)
@@ -86,8 +87,9 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
       try {
         const res = await fetch(`/api/stations?${params}`, { signal: controller.signal })
         if (!res.ok) throw new Error()
-        const data = (await res.json()) as { stations: StationDto[]; catalogEmpty?: boolean }
+        const data = (await res.json()) as { stations: StationDto[]; catalogEmpty?: boolean; source?: string; attribution?: string; attributionUrl?: string }
         setStations(data.stations)
+        setBackup(data.source === "fallback" && data.attribution ? { attribution: data.attribution, url: data.attributionUrl ?? "https://preciosgasolina.es/" } : null)
         setCatalogEmpty(data.catalogEmpty === true)
         setStatus("ready")
       } catch (e) {
@@ -241,6 +243,12 @@ export function StationsExplorer({ initialCenter }: { initialCenter: Center }) {
 
   const list = (
     <ul ref={listRef} className="space-y-2 pt-3">
+      {backup && stations.length > 0 && (
+        <li className="rounded-2xl border border-dashed p-3 text-xs text-muted-foreground">
+          El Ministerio no responde ahora: te mostramos precios de respaldo, con hasta un día de retraso.{" "}
+          <a href={backup.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{backup.attribution}</a>
+        </li>
+      )}
       {stations.map((s) => (
         <StationCard key={s.id} station={s} fuel={fuel} best={s.prices[fuel] === best} selected={s.id === selectedId} onSelect={() => select(s.id)} />
       ))}

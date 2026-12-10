@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { z } from "zod"
 
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit"
+import { FALLBACK_ATTRIBUTION, FALLBACK_ATTRIBUTION_URL, searchFallbackStations } from "@/lib/stations/fallback"
 import { hasStationData, searchStations } from "@/lib/stations/queries"
 import { STATION_FUELS } from "@/lib/stations/types"
 
@@ -29,6 +30,20 @@ export async function GET(request: NextRequest) {
   })
   // Lista vacía: distingue «no hay gasolineras con estos filtros» de «el catálogo aún no está cargado».
   const catalogEmpty = stations.length === 0 ? !(await hasStationData().catch(() => true)) : false
+  if (catalogEmpty) {
+    // Sin catálogo propio (MITECO caído): se consulta la fuente de respaldo para no dejar el mapa vacío.
+    try {
+      const fallback = await searchFallbackStations({
+        lat: q.lat, lng: q.lng, radiusKm: q.radius, fuel: q.fuel, sort: q.sort, openNow: q.open === "1", limit: q.limit,
+      })
+      return NextResponse.json(
+        { stations: fallback, catalogEmpty: fallback.length === 0, source: "fallback", attribution: FALLBACK_ATTRIBUTION, attributionUrl: FALLBACK_ATTRIBUTION_URL },
+        { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } },
+      )
+    } catch (error) {
+      console.error("fallback stations", error)
+    }
+  }
   return NextResponse.json(
     { stations, catalogEmpty },
     // Si el catálogo está vacío no se cachea: debe recuperarse en cuanto termine la sincronización.

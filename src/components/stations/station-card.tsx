@@ -55,10 +55,18 @@ export function StationCard({
         </button>
       </div>
       <div className="flex items-center justify-between border-t px-3 py-1.5">
-        <Link href={`/gasolineras/${station.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-          Ver precios e histórico
-        </Link>
-        <FavoriteButton stationId={station.id} fuelType={fuel} loginNext="/gasolineras" compact />
+        {station.sourceUrl ? (
+          <a href={station.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+            Ver ficha en preciosgasolina.es
+          </a>
+        ) : (
+          <>
+            <Link href={`/gasolineras/${station.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              Ver precios e histórico
+            </Link>
+            <FavoriteButton stationId={station.id} fuelType={fuel} loginNext="/gasolineras" compact />
+          </>
+        )}
       </div>
       {footer}
     </li>

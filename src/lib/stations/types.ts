@@ -23,4 +23,6 @@ export interface StationDto {
   distanceKm?: number
   open: boolean | null
   openLabel: string
+  /** Solo en datos de la fuente de respaldo: ficha externa (no existe ficha propia ni favoritos). */
+  sourceUrl?: string
 }
