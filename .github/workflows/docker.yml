@@ -17,7 +17,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/broslunas/pagalagasofa
-  COOLIFY_APP_UUID: rlobvmwbyzzdw2q4jfw4alcm
+  COOLIFY_APP_UUID: a2bmbwvj1lre12pzuxfmlrvy
 
 jobs:
   image:
@@ -67,6 +67,6 @@ jobs:
             echo "COOLIFY_URL/COOLIFY_TOKEN no configurados: imagen publicada, sin desplegar."
             exit 0
           fi
-          curl --fail-with-body --silent --show-error --max-time 60 \
+          curl --fail-with-body --silent --show-error --max-time 60 -X POST \
             -H "Authorization: Bearer $COOLIFY_TOKEN" \
             "${COOLIFY_URL%/}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false"
